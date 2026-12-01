@@ -1,0 +1,872 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Regras 3-30-300 x Renda — Fortaleza, por bairro</title>
+<script src="https://cdn.jsdelivr.net/npm/vega@5.30.0"></script>
+<script src="https://cdn.jsdelivr.net/npm/vega-lite@5.21.0"></script>
+<script src="https://cdn.jsdelivr.net/npm/vega-embed@6.26.0"></script>
+<style>
+  :root { --verde: #1b7a35; --cinza: #c8c8c8; }
+  body { font-family: system-ui, sans-serif; max-width: 1280px; margin: 1.5rem auto; padding: 0 1rem; color: #222; }
+  h1 { font-size: 1.5rem; margin-bottom: 0.25rem; }
+  .subtitulo { color: #555; margin-top: 0; margin-bottom: 1.25rem; }
+  .botoes-metrica { display: flex; gap: 0.75rem; margin-bottom: 0.5rem; flex-wrap: wrap; align-items: center; }
+  .botoes-metrica button, #btn-limpar {
+    font-size: 1rem; padding: 0.7rem 1.1rem; border-radius: 10px; border: 2px solid var(--verde);
+    background: #fff; color: var(--verde); cursor: pointer; font-weight: 600;
+  }
+  .botoes-metrica button.ativo { background: var(--verde); color: #fff; }
+  #btn-limpar { border-color: #888; color: #555; font-weight: 500; font-size: 0.9rem; padding: 0.5rem 1rem; }
+  .metrica-desc { font-size: 0.9rem; color: #444; margin: 0 0 0.75rem; min-height: 1.4em; }
+  .camada-renda { display: flex; align-items: center; gap: 0.6rem; font-size: 0.88rem; color: #444; margin: 0 0 0.75rem; flex-wrap: wrap; }
+  .camada-renda input[type="range"] { width: 120px; }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 1.5rem; align-items: start; }
+  .mapa-coluna { grid-column: 1; }
+  .lateral { grid-column: 2; display: flex; flex-direction: column; gap: 1.25rem; }
+  .abaixo { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1.5rem; margin-top: 1.5rem; }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    .lateral { grid-column: 1; flex-direction: row; flex-wrap: wrap; }
+    .abaixo { grid-template-columns: 1fr; }
+  }
+
+  #mapa-wrap { position: relative; overflow: hidden; border: 1px solid #ddd; border-radius: 8px; height: 650px; cursor: grab; touch-action: none; display: flex; align-items: center; justify-content: center; }
+  #mapa-wrap.arrastando { cursor: grabbing; }
+  #mapa { margin-bottom: 0; transform-origin: 0 0; will-change: transform; }
+  .zoom-controles { position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 4px; z-index: 5; }
+  .zoom-controles button {
+    width: 32px; height: 32px; border-radius: 6px; border: 1px solid #999; background: #fff;
+    font-size: 1.1rem; cursor: pointer; line-height: 1;
+  }
+  .legenda-mapa { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; font-size: 0.82rem; color: #333; margin: 0.4rem 0 0.75rem; }
+  .legenda-mapa .swatch, .legenda-rodape .swatch { display: inline-block; width: 16px; height: 16px; border-radius: 3px; margin-right: 0.15rem; vertical-align: middle; }
+  .legenda-mapa .item, .legenda-rodape .item { display: flex; align-items: center; }
+  /* Cada grupo de legenda (faixas de compliance, faixas de renda, etc.) quebra linha como um
+     bloco inteiro, nunca no meio — evita um item isolado "sobrando" numa linha sozinho. */
+  .legenda-mapa .grupo-legenda { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 0.5rem; }
+  .legenda-mapa .separador { border-left: 1px solid #ccc; height: 16px; margin: 0 0.1rem; }
+  .rodape-mapa { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem; }
+  .selecao-info { font-size: 0.92rem; color: #333; }
+  .selecao-info b { color: var(--verde); }
+
+  .painel { position: relative; }
+  .painel h3 { font-size: 0.95rem; margin-bottom: 0.3rem; }
+  .painel-sub { font-size: 0.78rem; color: #666; margin: -0.2rem 0 0.5rem; }
+  .painel-dica { font-size: 0.72rem; color: #888; margin: 0.3rem 0 0; }
+
+  #p2-wrap { position: relative; }
+  .donut-centro {
+    position: absolute; top: 50%; left: 110px; transform: translate(-50%, -50%);
+    text-align: center; pointer-events: none; font-weight: 700; color: #1b7a35; font-size: 1rem; line-height: 1.15;
+  }
+  .donut-centro small { display: block; font-weight: 500; color: #666; font-size: 0.65rem; }
+  .p2-lista-bairros { font-size: 0.78rem; color: #333; margin-top: 0.4rem; max-height: 110px; overflow-y: auto; background: #f7f7f7; border-radius: 6px; padding: 0.4rem 0.6rem; display: none; }
+  .p2-lista-bairros.visivel { display: block; }
+
+  .reflexao { background: #f3f8f3; border: 1px solid #d7e8d9; border-radius: 10px; padding: 1.1rem 1.3rem; margin-top: 2rem; }
+  .reflexao h2 { font-size: 1.1rem; margin-top: 0; }
+  .reflexao ul { margin: 0.5rem 0 0; padding-left: 1.2rem; }
+  .reflexao li { margin-bottom: 0.5rem; }
+
+  .legenda-rodape { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-size: 0.78rem; color: #333; margin-top: 0.5rem; }
+
+  footer { font-size: 0.8rem; color: #555; margin-top: 2rem; border-top: 1px solid #ddd; padding-top: 1rem; }
+</style>
+</head>
+<body>
+
+<h1>Regras 3-30-300 x Renda — Fortaleza, por bairro</h1>
+<p class="subtitulo">Como a cobertura de copa, o acesso a área verde e a visibilidade de árvores se relacionam com a renda, bairro a bairro. Clique num bairro, numa fatia do donut, numa bolha ou numa barra do ranking para destacar no mapa; arraste/role para navegar.</p>
+
+<div class="botoes-metrica">
+  <button id="btn-regra3" class="ativo">👁️ 3 árvores visíveis</button>
+  <button id="btn-regra30">🌳 Cobertura de copa</button>
+  <button id="btn-regra300">🚶 Acesso a área verde ≤300m</button>
+  <button id="btn-indice">📊 Índice agregado</button>
+</div>
+<p class="metrica-desc" id="metrica-desc"></p>
+
+<div class="camada-renda">
+  <label><input type="checkbox" id="chk-renda" /> Sobrepor renda por hexágono (quintil)</label>
+  <span>Opacidade:</span>
+  <input type="range" id="sld-renda" min="0.2" max="1" step="0.05" value="0.75" disabled />
+</div>
+
+<div class="layout">
+  <div class="mapa-coluna">
+    <div id="mapa-wrap">
+      <div id="mapa"></div>
+      <div class="zoom-controles">
+        <button id="zoom-mais" title="Aproximar">+</button>
+        <button id="zoom-menos" title="Afastar">−</button>
+        <button id="zoom-reset" title="Redefinir">⟲</button>
+      </div>
+    </div>
+    <div class="legenda-mapa" id="legenda-mapa"></div>
+    <div class="rodape-mapa">
+      <span class="selecao-info" id="selecao-info">Nenhum bairro selecionado — mostrando os 120 bairros.</span>
+      <button id="btn-limpar">Limpar seleção</button>
+    </div>
+  </div>
+
+  <div class="lateral">
+    <div class="painel" id="dossie-bairro" style="display:none">
+      <h3>Bairro selecionado</h3>
+      <div id="dossie-conteudo" style="font-size:0.85rem;line-height:1.55"></div>
+    </div>
+    <div class="painel">
+      <h3 id="p1-titulo">Renda × cobertura de copa, por bairro</h3>
+      <p class="painel-sub" id="p1-sub">Cada ponto é um bairro. Eixo de compliance fixo em 0–50%.</p>
+      <div id="p1"></div>
+    </div>
+    <div class="painel">
+      <h3 id="p2-titulo">Bairros que cumprem a Regra 30</h3>
+      <p class="painel-sub" id="p2-sub">112 de 120 bairros têm menos de 30% de cobertura de copa.</p>
+      <div id="p2-wrap">
+        <div id="p2"></div>
+        <div class="donut-centro" id="donut-centro"></div>
+      </div>
+      <div class="p2-lista-bairros" id="p2-lista-bairros"></div>
+    </div>
+  </div>
+
+  <div class="abaixo">
+    <div class="painel">
+      <h3 id="p3-titulo">Ranking: cobertura de copa por bairro</h3>
+      <p class="painel-sub">10 maiores (verde) e 10 menores (terracota).</p>
+      <div id="p3"></div>
+    </div>
+    <div class="painel" style="grid-column: span 2">
+      <h3>Renda x regras</h3>
+      <p class="painel-sub">Faixas de renda do bairro.</p>
+      <div id="heatmap"></div>
+      <div class="legenda-rodape" id="legenda-heatmap"></div>
+    </div>
+  </div>
+</div>
+
+<div class="reflexao">
+  <h2>Hipóteses motivadoras</h2>
+  <ul id="lista-reflexao">
+    <li><b>1 — Renda × Cobertura de copa (Regra 30):</b><br>A renda média do bairro, isoladamente, não explica a cobertura de copa nesta agregação; há bairros de renda baixa com cobertura alta (ex. Siqueira) e bairros de renda alta com cobertura baixa (ex. Salinas). Correlação de Pearson ≈ 0,08 entre os 120 bairros — fraca.</li>
+    <li><b>2 — Renda × Acesso a área verde ≤300m (Regra 300):</b> correlação ≈ 0,07 — fraca. Calculado a partir de 2.117 hexágonos residenciais e 729 mil edificações.</li>
+    <li><b>3 — Renda × 3 árvores visíveis (Regra 3):</b> correlação ≈ 0,45 entre a renda do bairro e o compliance médio da Regra 3 — moderada, e a mais forte das três. Só 13 de 120 bairros têm maioria das residências vendo 3 árvores (limiar de 50%), concentrados majoritariamente em bairros de renda mais alta — com exceções nos dois sentidos (ex. Moura Brasil, renda baixa, entre os de maior compliance; Cidade 2000, renda intermediária, entre os de menor compliance).</li>
+    <li><b>4 — Quais bairros sofrem mais:</b> só 8 dos 120 bairros cumprem a Regra 30; o ranking identifica os bairros com menor cobertura e menor acesso a área verde, candidatos a priorização de políticas públicas de arborização.</li>
+  </ul>
+  <p style="font-size:0.85rem;color:#555;margin-bottom:0">Regra 30 e Regra 300 mostram correlação fraca com a renda nesta agregação por bairro. A Regra 3 é a exceção — uma correlação moderada (≈0,45), que não é forte o bastante para confirmar causalidade nem explica a maioria dos casos isoladamente, mas é a única das três a sugerir alguma associação real com a renda.</p>
+</div>
+
+<footer>
+  Fontes: cálculo das Regras 3, 30 e 300 — resultados do ecossistema de pesquisa do GrID, INCT-INFRA, UFC, para Fortaleza.
+  Renda: krigagem de 2022 da SEFIN, agregada por hexágono — a cor do mapa usa quintis da distribuição real da cidade, e a faixa oficial do IBGE, baixa até R$6.484, média até R$16.210, alta acima disso, aparece no tooltip de cada hexágono; por bairro, renda e demografia vêm do Censo 2022 do IBGE e da SEFIN.
+  Áreas verdes: polígonos com pelo menos 0,5 hectare do inventário do pipeline 3-30-300, relacionado ao projeto <a href="https://copas-rmf.pages.dev/" target="_blank" rel="noopener">canopy-segmentation</a>, de Lucas Lopes Silva.
+</footer>
+
+<script>
+const CSV = "dados/fortaleza_bairros_regras_renda.csv";
+// Vega-Lite só tipa colunas por uso nas encodings; transforms (ex. window/sort) rodam sobre o
+// dado cru do CSV, então sem "parse" explícito o sort vira lexicográfico ("9.9" > "11.6").
+const CSV_DATA = {
+  url: CSV,
+  format: {
+    type: "csv",
+    parse: {
+      cobertura_copa_pct: "number",
+      pct_rule300_sim: "number",
+      pct_rule300_sim_orla_bairro: "number",
+      pct_rule3_bairro: "number",
+      indice_bairro: "number",
+      cumpre_regras_bairro: "number",
+      renda_media_resp_RS: "number",
+      renda_mediana_resp_RS: "number",
+      responsaveis: "number",
+      moradores: "number",
+      total_buildings: "number"
+    }
+  }
+};
+const paramDef = () => ({ name: "bairroSelecionado", select: { type: "point", fields: ["nome_bairro"] }, value: [] });
+
+// Quintis da renda média por hexágono (recalculados em calcular_camadas_mapa.py a partir dos
+// 2480 hexágonos da Regra 30) — 5 classes de tamanho igual mostram a nuance real da cidade,
+// em vez das faixas absolutas do IBGE (renda familiar), que concentravam quase tudo em 2 classes.
+// Azul sequencial (ColorBrewer "Blues", segura para daltonismo) — propositalmente outra família
+// de cor da escala verde de compliance, para não confundir renda com cumprimento de regra quando
+// as duas camadas aparecem juntas no mapa.
+const CORES_RENDA = {
+  "Muito baixa": "#eff3ff", "Baixa": "#bdd7e7", "Média": "#6baed6", "Alta": "#3182bd", "Muito alta": "#08519c"
+};
+
+// Escala de "quantas das 3 regras o hexágono/bairro cumpre" (0 a 3) — mesma rampa verde
+// sequencial (claro→escuro) usada nos mapas de compliance das três regras, para manter o
+// mesmo código visual ("mais escuro = mais regras cumpridas") em vez de uma escala
+// divergente vermelho→verde, que é a combinação mais difícil para daltonismo vermelho-verde
+// (o tipo mais comum) — ver seção de acessibilidade em dados/README.md.
+const CORES_NIVEL = ["#f7fcf5", "#bae4b3", "#74c476", "#1b7a35"];
+
+const METRICAS = {
+  regra3: {
+    titulo: "3 árvores visíveis",
+    descricao: "A Regra 3 pede que cada residência consiga ver pelo menos 3 árvores a partir de casa.",
+    hexUrl: "dados/hex_regra3.geojson",
+    hexField: "properties.pct_rule3_regular",
+    hexTitle: "% de residências com 3 árvores visíveis",
+    campoBairro: "pct_rule3_bairro",
+    campoCumpre: "regra_3_cumpre",
+    domBairro: [0, 100],
+    unidade: "%",
+    bins: [0, 25, 50, 75, 100],
+    binLabels: ["<25%", "25–50%", "50–75%", "≥75%"],
+    cores: ["#f7fcf5", "#bae4b3", "#74c476", "#1b7a35"]
+  },
+  regra30: {
+    titulo: "Cobertura de copa",
+    descricao: "A Regra 30 pede que pelo menos 30% da área do bairro seja coberta por copa de árvores.",
+    hexUrl: "dados/hex_regra30.geojson",
+    hexField: "properties.cobertura_pct",
+    hexTitle: "Cobertura de copa (%)",
+    campoBairro: "cobertura_copa_pct",
+    campoCumpre: "regra_30_cumpre",
+    domBairro: [0, 50],
+    unidade: "%",
+    bins: [0, 10, 20, 30, 100],
+    binLabels: ["<10%", "10–20%", "20–30%", "≥30% (cumpre a regra)"],
+    cores: ["#f7fcf5", "#bae4b3", "#74c476", "#1b7a35"]
+  },
+  regra300: {
+    titulo: "Acesso a área verde ≤300m",
+    descricao: "A Regra 300 pede que toda residência esteja a até 300 metros a pé de uma área verde acessível. Considera a orla (praia) como área verde por padrão.",
+    hexUrl: "dados/hex_regra300.geojson",
+    hexField: "properties.pct_rule300_sim_orla",
+    hexTitle: "% de edificações ≤300m de verde (com orla)",
+    campoBairro: "pct_rule300_sim_orla_bairro",
+    campoCumpre: null,
+    domBairro: [0, 100],
+    unidade: "%",
+    bins: [0, 25, 50, 75, 100],
+    binLabels: ["<25%", "25–50%", "50–75%", "≥75%"],
+    cores: ["#f7fcf5", "#bae4b3", "#74c476", "#1b7a35"]
+  },
+  indice: {
+    titulo: "Índice agregado",
+    descricao: "Soma do compliance normalizado (0–1) das três regras em cada hexágono — um índice de 0 (nenhuma regra) a 3 (as três regras a 100%). O mapa colore por quantas regras cada hexágono cumpre (limiar de maioria, 50%, para Regra 3 e Regra 300; 30% oficial para Regra 30) — o tooltip mostra quais.",
+    hexUrl: "dados/hex_indice.geojson",
+    hexField: "properties.indice",
+    hexTitle: "Índice agregado (0–3)",
+    campoBairro: "indice_bairro",
+    campoCumpre: null,
+    campoNivel: "properties.n_regras_cumpridas",
+    categorico: true,
+    domBairro: [0, 3],
+    unidade: "",
+    cores: CORES_NIVEL
+  }
+};
+
+// ---------- estado ----------
+const estado = { metrica: "regra3", bairroSelecionado: [], rendaAtiva: false, rendaOpacidade: 0.75 };
+const views = {};
+let dadosCSV = [];
+
+// ---------- carregar CSV em memória (para lookups de JS: centro do donut, listas, cliques) ----------
+async function carregarCSV(url) {
+  const texto = await (await fetch(url)).text();
+  const linhas = texto.trim().split("\n");
+  const cabecalho = linhas[0].split(",");
+  return linhas.slice(1).map((linha) => {
+    const valores = linha.split(",");
+    const obj = {};
+    cabecalho.forEach((c, i) => (obj[c] = valores[i]));
+    return obj;
+  });
+}
+
+function bairroPorNome(nome) {
+  return dadosCSV.find((d) => d.nome_bairro === nome);
+}
+
+// ---------- specs ----------
+function specMapa(metrica) {
+  const m = METRICAS[metrica];
+
+  // O hexágono é quem recebe o clique/seleção de bairro (pelo campo "nome_bairro", já
+  // atribuído a cada hexágono por junção espacial em calcular_camadas_mapa.py) e o tooltip
+  // completo (compliance + renda + bairro). Antes, uma camada de contorno transparente por
+  // cima do mapa capturava todo o hover e mostrava só o nome do bairro, escondendo essas
+  // informações do hexágono — ver dados/README.md.
+  const corEncoding = m.categorico
+    ? {
+        field: m.campoNivel, type: "ordinal", legend: null,
+        scale: { domain: [0, 1, 2, 3], range: CORES_NIVEL }
+      }
+    : {
+        condition: { test: "datum.valorHex < 0", value: "#e8e8e8" },
+        field: "valorHex", type: "quantitative", legend: null,
+        scale: { type: "threshold", domain: m.bins.slice(1, -1), range: m.cores }
+      };
+
+  const tooltipHex = m.categorico
+    ? [
+        { field: "properties.nome_bairro", type: "nominal", title: "Bairro" },
+        { field: "properties.indice", type: "quantitative", title: "Índice agregado (0–3)", format: ".2f" },
+        { field: "properties.combinacao", type: "nominal", title: "Regras cumpridas" },
+        { field: "properties.renda_quintil", type: "nominal", title: "Renda do hexágono (quintil)" }
+      ]
+    : [
+        { field: "properties.nome_bairro", type: "nominal", title: "Bairro" },
+        { field: "valorHex", type: "quantitative", title: m.hexTitle, format: ".1f" },
+        { field: "properties.renda_quintil", type: "nominal", title: "Renda do hexágono (quintil)" }
+      ];
+
+  const camadaHex = {
+    data: { url: m.hexUrl, format: { type: "json", property: "features" } },
+    transform: [
+      { calculate: "datum.properties.nome_bairro", as: "nome_bairro" },
+      { calculate: `datum.${m.hexField} === null ? -1 : datum.${m.hexField}`, as: "valorHex" }
+    ],
+    params: [paramDef()],
+    mark: { type: "geoshape", stroke: null },
+    encoding: {
+      color: corEncoding,
+      // Hexágonos fora do bairro selecionado ficam com menos opacidade, para dar destaque ao
+      // bairro selecionado — vale para seleção vinda do mapa, do P1, do P2 ou do P3 (o parâmetro
+      // é o mesmo em todos os casos, só a origem do clique muda).
+      opacity: { condition: { param: "bairroSelecionado", value: 1, empty: true }, value: 0.25 },
+      tooltip: tooltipHex
+    }
+  };
+
+  const camadas = [camadaHex];
+
+  if (estado.rendaAtiva) {
+    camadas.push({
+      data: { url: m.hexUrl, format: { type: "json", property: "features" } },
+      mark: { type: "geoshape", stroke: null, opacity: estado.rendaOpacidade },
+      encoding: {
+        color: {
+          field: "properties.renda_quintil", type: "nominal", legend: null,
+          scale: { domain: Object.keys(CORES_RENDA), range: Object.values(CORES_RENDA) }
+        },
+        tooltip: [{ field: "properties.renda_quintil", type: "nominal", title: "Renda do hexágono (quintil)" }]
+      }
+    });
+  }
+
+  if (metrica === "regra300" || metrica === "indice") {
+    camadas.push({
+      data: { url: "dados/areas_verdes.geojson", format: { type: "json", property: "features" } },
+      mark: { type: "geoshape", fill: null, stroke: "#0b5394", strokeWidth: 1.1 },
+      encoding: { tooltip: [{ field: "properties.nome", title: "Área verde" }] }
+    });
+  }
+
+  // Só o contorno visual dos bairros (sem fill, sem tooltip, sem clique próprio) — o clique e
+  // o destaque de seleção usam o parâmetro "bairroSelecionado" definido na camada de hexágonos
+  // acima; Vega-Lite permite condicionar o encoding de uma camada por um param de outra camada
+  // da mesma visão.
+  camadas.push({
+    data: { url: "dados/bairros_contorno.geojson", format: { type: "json", property: "features" } },
+    mark: { type: "geoshape", fill: null },
+    encoding: {
+      stroke: { condition: { param: "bairroSelecionado", value: "#111", empty: false }, value: "#555" },
+      strokeWidth: { condition: { param: "bairroSelecionado", value: 2.5, empty: false }, value: 0.5 }
+    }
+  });
+
+  return {
+    $schema: "https://vega.github.io/schema/vega-lite/v5.json",
+    width: 650, height: 650,
+    padding: { left: 14, right: 14, top: 14, bottom: 14 },
+    // Sem isso, o Vega-Lite funde a escala de cor do hexágono com a da camada de renda sempre
+    // que as duas são discretas (caso do Índice agregado: "quantas regras" e "quintil de renda"
+    // são ambas nominais/ordinais) — a camada de renda acabava herdando a paleta verde do índice
+    // em vez da sua própria paleta azul, ficando "invisível" por usar quase a mesma cor de baixo.
+    resolve: { scale: { color: "independent" } },
+    layer: camadas
+  };
+}
+
+function legendaMapaHTML(metrica) {
+  const m = METRICAS[metrica];
+  let swatches;
+  if (m.categorico) {
+    const rotulos = ["0 regras", "1 regra", "2 regras", "3 regras"];
+    swatches = CORES_NIVEL.map((cor, i) =>
+      `<span class="item"><span class="swatch" style="background:${cor}"></span>${rotulos[i]}</span>`
+    ).join("");
+  } else {
+    swatches = m.cores.map((cor, i) =>
+      `<span class="item"><span class="swatch" style="background:${cor}"></span>${m.binLabels[i]}</span>`
+    ).join("") + `<span class="item"><span class="swatch" style="background:#e8e8e8"></span>sem residências</span>`;
+  }
+  if (metrica === "regra300" || metrica === "indice") {
+    swatches += `<span class="item"><span class="swatch" style="background:none;border:2px solid #0b5394;border-radius:0"></span>área verde ≥0,5ha</span>`;
+  }
+  // Cada grupo (faixas de compliance, faixas de renda) fica num bloco próprio que quebra linha
+  // inteiro — nenhum item fica "sobrando" sozinho numa ponta quando o navegador reflui o texto.
+  let html = `<span class="grupo-legenda">${swatches}</span>`;
+  if (estado.rendaAtiva) {
+    const rendaSwatches = Object.entries(CORES_RENDA)
+      .map(([k, cor]) => `<span class="item"><span class="swatch" style="background:${cor}"></span>Renda ${k}</span>`)
+      .join("");
+    html += `<span class="separador"></span><span class="grupo-legenda">${rendaSwatches}</span>`;
+  }
+  return html;
+}
+
+function filtroSelecao() {
+  if (estado.bairroSelecionado.length === 0) return [];
+  const lista = JSON.stringify(estado.bairroSelecionado);
+  return [{ filter: `indexof(${lista}, datum.nome_bairro) >= 0` }];
+}
+
+function specP1(metrica) {
+  const m = METRICAS[metrica];
+  // Eixo X muda com a métrica ativa (compliance por bairro da regra ativa, ou o índice
+  // agregado 0–3) — antes era fixo em cobertura de copa mesmo quando outra métrica estava ativa.
+  const corCampo = m.campoCumpre || "cumpre_regras_bairro";
+  const corEscala = m.campoCumpre
+    ? { domain: ["sim", "não"], range: ["#1b7a35", "#9ab8a4"] }
+    : { domain: [0, 1, 2, 3], range: CORES_NIVEL };
+  return {
+    $schema: "https://vega.github.io/schema/vega-lite/v5.json",
+    width: 280, height: 220,
+    data: CSV_DATA,
+    transform: filtroSelecao(),
+    mark: { type: "point", filled: true, size: 60 },
+    encoding: {
+      x: { field: m.campoBairro, type: "quantitative", scale: { domain: m.domBairro }, title: m.hexTitle },
+      y: { field: "renda_media_resp_RS", type: "quantitative", scale: { type: "log" }, title: "Renda média (R$, log)" },
+      color: { field: corCampo, type: m.campoCumpre ? "nominal" : "ordinal", scale: corEscala, legend: null },
+      tooltip: [
+        { field: "nome_bairro", title: "Bairro" },
+        { field: m.campoBairro, title: m.hexTitle, format: ".1f" },
+        { field: "renda_media_resp_RS", title: "Renda média (R$)", format: ",.0f" }
+      ]
+    }
+  };
+}
+
+function specP2(metrica) {
+  const m = METRICAS[metrica];
+  const base = {
+    $schema: "https://vega.github.io/schema/vega-lite/v5.json",
+    width: 220, height: 220,
+    data: CSV_DATA,
+    transform: filtroSelecao()
+  };
+  if (metrica === "indice") {
+    return {
+      ...base,
+      mark: { type: "arc", innerRadius: 60 },
+      encoding: {
+        theta: { aggregate: "count", type: "quantitative" },
+        color: {
+          field: "cumpre_regras_bairro", type: "ordinal", title: "Regras cumpridas",
+          scale: { domain: [0, 1, 2, 3], range: CORES_NIVEL }
+        },
+        tooltip: [{ field: "cumpre_regras_bairro", title: "Regras cumpridas (de 3)" }, { aggregate: "count", title: "bairros" }]
+      }
+    };
+  }
+  if (metrica !== "regra300") {
+    return {
+      ...base,
+      mark: { type: "arc", innerRadius: 60 },
+      encoding: {
+        theta: { aggregate: "count", type: "quantitative" },
+        color: {
+          field: m.campoCumpre, type: "nominal", title: "Cumpre?",
+          scale: { domain: ["sim", "não"], range: ["#1b7a35", "#d8d8d8"] }
+        },
+        tooltip: [{ field: m.campoCumpre, title: "Cumpre?" }, { aggregate: "count", title: "bairros" }]
+      }
+    };
+  }
+  return {
+    ...base,
+    mark: { type: "circle" },
+    encoding: {
+      x: { field: "faixa_rule300_orla", type: "nominal", sort: ["0-25%", "25-50%", "50-75%", "75-100%"], title: "% de edificações ≤300m de verde" },
+      y: { value: 110 },
+      size: { aggregate: "count", type: "quantitative", title: "nº de bairros", scale: { range: [200, 4000] } },
+      color: { value: "#1b7a35" },
+      tooltip: [{ field: "faixa_rule300_orla", title: "Faixa" }, { aggregate: "count", title: "bairros" }]
+    }
+  };
+}
+
+function specP3(metrica) {
+  const m = METRICAS[metrica];
+  const campo = m.campoBairro;
+  const titulo = m.hexTitle;
+  return {
+    $schema: "https://vega.github.io/schema/vega-lite/v5.json",
+    width: 280, height: 260,
+    data: CSV_DATA,
+    transform: [
+      { window: [{ op: "rank", as: "ranking" }], sort: [{ field: campo, order: "descending" }] },
+      { filter: `datum.ranking <= 10 || datum.ranking > ${120 - 10}` }
+    ],
+    mark: "bar",
+    encoding: {
+      y: { field: "nome_bairro", type: "nominal", sort: "-x", title: null },
+      x: { field: campo, type: "quantitative", title: titulo },
+      color: {
+        condition: { test: "datum.ranking <= 10", value: "#1b7a35" },
+        value: "#c0785a"
+      },
+      opacity: {
+        condition: { test: estado.bairroSelecionado.length ? `indexof(${JSON.stringify(estado.bairroSelecionado)}, datum.nome_bairro) >= 0` : "true", value: 1 },
+        value: 0.25
+      }
+    }
+  };
+}
+
+// Paletas sequenciais por regra (claro→escuro), de uso contínuo (não mais em classes fixas).
+const CORES_HEATMAP = {
+  pct_rule3_bairro: ["#f7fcf5", "#c7e9c0", "#74c476", "#238b45", "#00441b"],
+  cobertura_copa_pct: ["#eff3ff", "#bdd7e7", "#6baed6", "#3182bd", "#08519c"],
+  pct_rule300_sim_orla_bairro: ["#fff5eb", "#fdd0a2", "#fd8d3c", "#d94801", "#7f2704"]
+};
+
+// As 4 faixas de renda do bairro têm médias muito próximas em cada regra (correlação fraca,
+// ver "Hipóteses motivadoras") — um domínio de cor fixo nos quintis dos 120 bairros individuais
+// (como antes) deixava as 4 médias quase sempre na mesma faixa/cor, parecendo monocromático.
+// Corrigido calculando o domínio da escala a partir do min/max das 4 médias reais (uma vez, ao
+// carregar o CSV) — isso estica o contraste de cor para a variação que de fato existe entre as
+// faixas de renda, por regra, em vez da variação entre bairros individuais.
+let statsHeatmap = {};
+function calcularStatsHeatmap() {
+  const faixas = ["Até R$1.500", "R$1.500-2.500", "R$2.500-4.500", "Acima de R$4.500"];
+  function statsCampo(campo) {
+    const medias = faixas.map((faixa) => {
+      const vals = dadosCSV
+        .filter((d) => d.faixa_renda === faixa)
+        .map((d) => parseFloat(d[campo]))
+        .filter((v) => !isNaN(v));
+      return vals.reduce((a, b) => a + b, 0) / vals.length;
+    });
+    return { min: Math.min(...medias), max: Math.max(...medias) };
+  }
+  statsHeatmap = {
+    pct_rule3_bairro: statsCampo("pct_rule3_bairro"),
+    cobertura_copa_pct: statsCampo("cobertura_copa_pct"),
+    pct_rule300_sim_orla_bairro: statsCampo("pct_rule300_sim_orla_bairro")
+  };
+}
+
+function specHeatmap() {
+  const faixasOrdem = ["Até R$1.500", "R$1.500-2.500", "R$2.500-4.500", "Acima de R$4.500"].reverse();
+  function coluna(campo, titulo) {
+    const cores = CORES_HEATMAP[campo];
+    const { min, max } = statsHeatmap[campo];
+    return {
+      width: 90, height: 220,
+      title: titulo,
+      data: CSV_DATA,
+      transform: filtroSelecao(),
+      mark: "rect",
+      encoding: {
+        y: { field: "faixa_renda", type: "nominal", sort: faixasOrdem, title: "Faixa de renda" },
+        color: {
+          aggregate: "mean", field: campo, type: "quantitative", legend: null,
+          // clamp: true evita cor fora da escala quando 1 bairro selecionado filtra a média para
+          // o valor bruto daquele bairro, que pode passar do min/max calculado com os 120 bairros.
+          scale: { type: "linear", domain: [min, max], range: cores, clamp: true }
+        },
+        tooltip: [{ field: "faixa_renda", title: "Faixa de renda" }, { aggregate: "mean", field: campo, title: "% médio", format: ".1f" }]
+      }
+    };
+  }
+  return {
+    $schema: "https://vega.github.io/schema/vega-lite/v5.json",
+    spacing: 20,
+    resolve: { scale: { color: "independent" } },
+    hconcat: [
+      coluna("pct_rule3_bairro", "Regra 3"),
+      coluna("cobertura_copa_pct", "Regra 30"),
+      coluna("pct_rule300_sim_orla_bairro", "Regra 300")
+    ]
+  };
+}
+
+function legendaHeatmapHTML() {
+  // Cada regra tem sua própria escala, esticada entre o menor e o maior valor médio observado
+  // entre as 4 faixas de renda (ver calcularStatsHeatmap) — por isso a mesma cor em colunas
+  // diferentes NÃO significa o mesmo valor; é "posição relativa" dentro da regra.
+  const colunas = [
+    ["Regra 3", "pct_rule3_bairro"],
+    ["Regra 30", "cobertura_copa_pct"],
+    ["Regra 300", "pct_rule300_sim_orla_bairro"]
+  ];
+  return (
+    colunas
+      .map(([nome, campo]) => {
+        const cores = CORES_HEATMAP[campo];
+        const { min, max } = statsHeatmap[campo];
+        const gradiente = `linear-gradient(to right, ${cores.join(",")})`;
+        return `<span class="item"><b style="margin-right:0.3rem">${nome}:</b><span style="display:inline-block;width:64px;height:12px;border-radius:3px;background:${gradiente};vertical-align:middle;margin-right:0.35rem"></span>${min.toFixed(1)}%–${max.toFixed(1)}%</span>`;
+      })
+      .join("") +
+    `<span class="item" style="color:#666">(escala própria de cada regra, entre a menor e a maior média de faixa de renda)</span>`
+  );
+}
+
+// ---------- renderização e coordenação ----------
+function atualizarTextosPaineis() {
+  const m = estado.metrica;
+  const def = METRICAS[m];
+  document.getElementById("metrica-desc").textContent = def.descricao;
+  document.getElementById("p1-titulo").textContent = `Renda × ${def.hexTitle.toLowerCase()}, por bairro`;
+  document.getElementById("p1-sub").textContent = `Cada ponto é um bairro. Eixo de compliance em ${def.domBairro[0]}–${def.domBairro[1]}${def.unidade}.`;
+  document.getElementById("p2-titulo").textContent =
+    m === "regra300" ? "Distribuição do acesso a área verde"
+    : m === "indice" ? "Quantas regras cada bairro cumpre"
+    : `Bairros que cumprem a ${def.titulo === "Cobertura de copa" ? "Regra 30" : "Regra 3"}`;
+  document.getElementById("p2-sub").textContent =
+    m === "regra300"
+      ? "Número de bairros em cada faixa de % de edificações a até 300m de área verde (com orla). Clique numa bolha para destacar os bairros no mapa."
+      : m === "indice"
+      ? "Nº de bairros por quantidade de regras cumpridas (0 a 3), no nível de bairro. Clique numa fatia para ver os bairros."
+      : m === "regra30"
+      ? "112 de 120 bairros têm menos de 30% de cobertura de copa. Clique numa fatia para ver os bairros."
+      : "13 de 120 bairros têm maioria das residências vendo 3 árvores visíveis (limiar de 50%). Clique numa fatia para ver os bairros.";
+  document.getElementById("p3-titulo").textContent = `Ranking: ${def.hexTitle.toLowerCase()} por bairro`;
+  document.getElementById("legenda-mapa").innerHTML = legendaMapaHTML(m);
+  document.getElementById("legenda-heatmap").innerHTML = legendaHeatmapHTML();
+  document.getElementById("p2-lista-bairros").classList.remove("visivel");
+  atualizarDonutCentro();
+  atualizarDossieBairro();
+}
+
+function atualizarDonutCentro() {
+  const el = document.getElementById("donut-centro");
+  if (estado.metrica === "regra300" || estado.bairroSelecionado.length !== 1) {
+    el.innerHTML = "";
+    return;
+  }
+  const bairro = bairroPorNome(estado.bairroSelecionado[0]);
+  if (!bairro) { el.innerHTML = ""; return; }
+  const def = METRICAS[estado.metrica];
+  const valor = parseFloat(bairro[def.campoBairro]);
+  const texto = def.unidade === "%" ? `${valor.toFixed(2)}%` : `${valor.toFixed(2)} / 3`;
+  el.innerHTML = `${texto}<small>${estado.bairroSelecionado[0]}</small>`;
+}
+
+// Mini-dossiê do bairro selecionado — mostra de uma vez renda, cobertura, acesso a área verde,
+// visibilidade de árvores e índice agregado, não só o valor da métrica ativa no mapa.
+function atualizarDossieBairro() {
+  const painel = document.getElementById("dossie-bairro");
+  if (estado.bairroSelecionado.length !== 1) {
+    painel.style.display = "none";
+    return;
+  }
+  const b = bairroPorNome(estado.bairroSelecionado[0]);
+  if (!b) { painel.style.display = "none"; return; }
+  const num = (v) => (v === undefined || v === "" || v === "nan" ? null : parseFloat(v));
+  const linha = (label, valor, unidade) =>
+    valor === null ? "" : `<div><b>${label}:</b> ${valor.toFixed(1)}${unidade}</div>`;
+  painel.style.display = "";
+  document.getElementById("dossie-conteudo").innerHTML =
+    `<div style="font-size:0.95rem;margin-bottom:0.3rem"><b>${b.nome_bairro}</b></div>` +
+    linha("Renda média (responsável)", num(b.renda_media_resp_RS), " R$") +
+    linha("Cobertura de copa (Regra 30)", num(b.cobertura_copa_pct), "%") +
+    linha("3 árvores visíveis (Regra 3)", num(b.pct_rule3_bairro), "%") +
+    linha("Acesso ≤300m, com orla (Regra 300)", num(b.pct_rule300_sim_orla_bairro), "%") +
+    linha("Índice agregado (0–3)", num(b.indice_bairro), "");
+}
+
+function atualizarSelecaoInfo() {
+  const el = document.getElementById("selecao-info");
+  const n = estado.bairroSelecionado.length;
+  if (n === 0) {
+    el.textContent = "Nenhum bairro selecionado — mostrando os 120 bairros.";
+  } else {
+    el.innerHTML = `<b>${n}</b> bairro(s) selecionado(s): ${estado.bairroSelecionado.join(", ")}`;
+  }
+  atualizarDonutCentro();
+  atualizarDossieBairro();
+}
+
+// O mapa é o emissor principal, mas P2 (bolhas/fatias) e P3 (ranking) também podem
+// emitir seleção; sincronizamos de volta no mapa pelo dataset interno da seleção
+// (mais confiável entre re-renders do que o sinal "materializado" do Vega-Lite).
+function aplicarNovaSelecao(novoBairro, origem) {
+  if (JSON.stringify(novoBairro) === JSON.stringify(estado.bairroSelecionado)) return;
+  estado.bairroSelecionado = novoBairro;
+  atualizarSelecaoInfo();
+  if (origem !== "mapa" && views.mapa) {
+    // Uma tupla por bairro — não uma tupla só com vários valores no mesmo campo "E" (equals),
+    // que o Vega-Lite só compara contra o primeiro valor e ignora o resto. É assim que uma
+    // seleção de ponto com múltiplos valores (OR) é representada internamente.
+    const novoStore = novoBairro.map((nome) => ({
+      unit: "externo",
+      fields: [{ type: "E", field: "nome_bairro" }],
+      values: [nome]
+    }));
+    views.mapa.data("bairroSelecionado_store", novoStore).runAsync();
+  }
+  renderizarP1();
+  renderizarP2();
+  renderizarP3();
+  renderizarHeatmap();
+}
+
+async function renderizarMapa() {
+  const res = await vegaEmbed("#mapa", specMapa(estado.metrica), { actions: false, renderer: "svg" });
+  views.mapa = res.view;
+  views.mapa.addDataListener("bairroSelecionado_store", (_, valor) => {
+    const bairros = (valor || []).flatMap((entrada) => entrada.values || []);
+    aplicarNovaSelecao(bairros, "mapa");
+  });
+}
+
+async function renderizarP1() {
+  const res = await vegaEmbed("#p1", specP1(estado.metrica), { actions: false });
+  views.p1 = res.view;
+  res.view.addEventListener("click", (_, item) => {
+    if (!item || !item.datum || !item.datum.nome_bairro) return;
+    aplicarNovaSelecao([item.datum.nome_bairro], "p1");
+  });
+}
+
+async function renderizarP2() {
+  const res = await vegaEmbed("#p2", specP2(estado.metrica), { actions: false });
+  views.p2 = res.view;
+  const listaEl = document.getElementById("p2-lista-bairros");
+  listaEl.classList.remove("visivel");
+  if (estado.metrica === "regra300") {
+    res.view.addEventListener("click", (_, item) => {
+      if (!item || !item.datum) return;
+      const faixa = item.datum.faixa_rule300_orla;
+      const bairros = dadosCSV.filter((d) => d.faixa_rule300_orla === faixa).map((d) => d.nome_bairro);
+      aplicarNovaSelecao(bairros, "p2");
+    });
+  } else if (estado.metrica === "indice") {
+    res.view.addEventListener("click", (_, item) => {
+      if (!item || !item.datum) return;
+      const n = item.datum.cumpre_regras_bairro;
+      const bairros = dadosCSV.filter((d) => Number(d.cumpre_regras_bairro) === n).map((d) => d.nome_bairro);
+      listaEl.innerHTML = `<b>Cumpre ${n} de 3 regras</b> (${bairros.length}) — ${bairros.join(", ")}`;
+      listaEl.classList.add("visivel");
+      aplicarNovaSelecao(bairros, "p2");
+    });
+  } else {
+    const m = METRICAS[estado.metrica];
+    res.view.addEventListener("click", (_, item) => {
+      if (!item || !item.datum) return;
+      const categoria = item.datum[m.campoCumpre];
+      const bairros = dadosCSV.filter((d) => d[m.campoCumpre] === categoria).map((d) => d.nome_bairro);
+      listaEl.innerHTML = `<b>Cumpre: ${categoria}</b> (${bairros.length}) — ${bairros.join(", ")}`;
+      listaEl.classList.add("visivel");
+      aplicarNovaSelecao(bairros, "p2");
+    });
+  }
+}
+
+async function renderizarP3() {
+  const res = await vegaEmbed("#p3", specP3(estado.metrica), { actions: false });
+  views.p3 = res.view;
+  res.view.addEventListener("click", (_, item) => {
+    if (!item || !item.datum || !item.datum.nome_bairro) return;
+    aplicarNovaSelecao([item.datum.nome_bairro], "p3");
+  });
+}
+
+async function renderizarHeatmap() {
+  const res = await vegaEmbed("#heatmap", specHeatmap(), { actions: false });
+  views.heatmap = res.view;
+}
+
+async function trocarMetrica(metrica) {
+  estado.metrica = metrica;
+  ["regra30", "regra300", "regra3", "indice"].forEach((k) =>
+    document.getElementById(`btn-${k}`).classList.toggle("ativo", metrica === k)
+  );
+  atualizarTextosPaineis();
+  await Promise.all([renderizarMapa(), renderizarP1(), renderizarP2(), renderizarP3()]);
+}
+
+document.getElementById("btn-regra30").addEventListener("click", () => trocarMetrica("regra30"));
+document.getElementById("btn-regra300").addEventListener("click", () => trocarMetrica("regra300"));
+document.getElementById("btn-regra3").addEventListener("click", () => trocarMetrica("regra3"));
+document.getElementById("btn-indice").addEventListener("click", () => trocarMetrica("indice"));
+document.getElementById("btn-limpar").addEventListener("click", () => {
+  if (views.mapa) views.mapa.data("bairroSelecionado_store", []).runAsync();
+  aplicarNovaSelecao([], "limpar");
+});
+
+document.getElementById("chk-renda").addEventListener("change", (e) => {
+  estado.rendaAtiva = e.target.checked;
+  document.getElementById("sld-renda").disabled = !e.target.checked;
+  document.getElementById("legenda-mapa").innerHTML = legendaMapaHTML(estado.metrica);
+  renderizarMapa();
+});
+
+let debounceRenda;
+document.getElementById("sld-renda").addEventListener("input", (e) => {
+  estado.rendaOpacidade = parseFloat(e.target.value);
+  clearTimeout(debounceRenda);
+  debounceRenda = setTimeout(() => renderizarMapa(), 80);
+});
+
+// ---------- zoom/pan do mapa (CSS transform; geoshape não suporta bind:"scales" sem encoding lon/lat) ----------
+(function configurarZoomPan() {
+  const wrap = document.getElementById("mapa-wrap");
+  const mapa = document.getElementById("mapa");
+  const vista = { escala: 1, x: 0, y: 0 };
+  const ESCALA_MIN = 1, ESCALA_MAX = 10;
+
+  function aplicar() {
+    mapa.style.transform = `translate(${vista.x}px, ${vista.y}px) scale(${vista.escala})`;
+  }
+
+  function zoomEm(fator, cx, cy) {
+    const novaEscala = Math.min(ESCALA_MAX, Math.max(ESCALA_MIN, vista.escala * fator));
+    const f = novaEscala / vista.escala;
+    vista.x = cx - f * (cx - vista.x);
+    vista.y = cy - f * (cy - vista.y);
+    vista.escala = novaEscala;
+    if (vista.escala === ESCALA_MIN) { vista.x = 0; vista.y = 0; }
+    aplicar();
+  }
+
+  wrap.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const rect = wrap.getBoundingClientRect();
+    zoomEm(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - rect.left, e.clientY - rect.top);
+  }, { passive: false });
+
+  document.getElementById("zoom-mais").addEventListener("click", () => zoomEm(1.3, 325, 325));
+  document.getElementById("zoom-menos").addEventListener("click", () => zoomEm(1 / 1.3, 325, 325));
+  document.getElementById("zoom-reset").addEventListener("click", () => { vista.escala = 1; vista.x = 0; vista.y = 0; aplicar(); });
+
+  let arrastando = false, inicioX = 0, inicioY = 0, origX = 0, origY = 0;
+  wrap.addEventListener("mousedown", (e) => {
+    if (vista.escala === ESCALA_MIN) return;
+    arrastando = true; wrap.classList.add("arrastando");
+    inicioX = e.clientX; inicioY = e.clientY; origX = vista.x; origY = vista.y;
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!arrastando) return;
+    vista.x = origX + (e.clientX - inicioX);
+    vista.y = origY + (e.clientY - inicioY);
+    aplicar();
+  });
+  window.addEventListener("mouseup", () => { arrastando = false; wrap.classList.remove("arrastando"); });
+})();
+
+(async function iniciar() {
+  dadosCSV = await carregarCSV(CSV);
+  calcularStatsHeatmap();
+  atualizarTextosPaineis();
+  await Promise.all([renderizarMapa(), renderizarP1(), renderizarP2(), renderizarP3(), renderizarHeatmap()]);
+})();
+</script>
+</body>
+</html>

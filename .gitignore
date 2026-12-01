@@ -1,0 +1,28 @@
+.DS_Store
+**/.DS_Store
+__pycache__/
+*.pyc
+
+# Dados brutos/intermediários do pipeline de Regra 300 (edificações, rede de
+# caminhabilidade, parquet derivados) — centenas de MB a >1GB, não cabem num
+# repositório git de projeto de disciplina. Os outputs finais já processados
+# (site/dados/hex_regra300.geojson etc.) são os que o site de fato usa; ver
+# dados/README.md para a proveniência completa e como reobter os brutos.
+dados/Regra300/
+
+# Cópias duplicadas (sufixo "(N)") deixadas por downloads repetidos do navegador.
+*(1).*
+*(1)
+
+# Notas de planejamento/memória de trabalho para agentes — não fazem parte da
+# entrega (rubrica pede código, README de execução, apresentação e
+# screenshots). Continuam no disco local, só não entram no repositório.
+/CONTEXTO-DA-DISCIPLINA.md
+/ESTADO-ATUAL.md
+/NOTAS-INTERNAS-AGENTES.md
+/PLANO-DE-EXECUCAO.md
+/REGRAS-DE-IMPLEMENTACAO.md
+/RUBRICA-E-REQUISITOS.md
+/fontes/
+/entregas/Proposta Projeto Final .pdf
+/entregas/Visualização de Dados.pptx
