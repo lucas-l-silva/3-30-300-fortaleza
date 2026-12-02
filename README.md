@@ -72,9 +72,9 @@ Depois é só abrir `http://localhost:8000/`. Não tem build: Vega, Vega-Lite e 
 
 **Lucas Lopes Silva**
 
-- Coleta e tratamento dos dados: os três scripts em `dados/` (cruzamento das regras com a renda por bairro, montagem das camadas geoespaciais por hexágono, cálculo do índice agregado).
-- Investigação da proveniência da Regra 3 (identificar e corrigir o uso da metodologia errada, "baseline" em vez de "proposed", e recalcular os números que dependiam disso).
-- Mapa principal: as camadas de hexágono por regra, a camada de renda sobreposta, o zoom e o pan, e a correção da geometria dos polígonos (winding).
+- Coleta e tratamento dos dados: os três scripts em `dados/` (cruzamento das regras com a renda por bairro, montagem das camadas geoespaciais por hexágono, cálculo do índice agregado);
+- Investigação da Regra 3: Reprodução e expansão da metodologia de Croeser, et al;
+- Mapa principal: as camadas de hexágono por regra, a camada de renda sobreposta, o zoom e o pan, e a correção da geometria dos polígonos.
 - Tooltip do mapa e o painel de mini-dossiê do bairro selecionado.
 
 **Francisco Lemuel**
@@ -86,17 +86,13 @@ Depois é só abrir `http://localhost:8000/`. Não tem build: Vega, Vega-Lite e 
 
 ## Dificuldades enfrentadas e lições aprendidas
 
-No começo tivemos bastante problema de camada no mapa. A ordem de desenho ficava errada e a camada de renda não aparecia no lugar certo em cima do hexágono, às vezes sumindo atrás do contorno dos bairros. Também passamos por uma fase em que os hexágonos ficavam com resolução ruim ao dar zoom, porque a primeira tentativa foi usar o próprio `bind: "scales"` do Vega-Lite num geoshape sem encoding de lon/lat, e isso não funciona direito. A solução foi fazer o zoom por fora, com um transform de CSS em cima do SVG já renderizado, o que também ajudou a entender melhor, na prática, a diferença entre a especificação do gráfico e o elemento efetivamente desenhado na tela, um ponto que vimos na disciplina.
-
-Durante um tempo o tooltip simplesmente não aparecia. O nome do bairro, o tooltip e a interação de clique estavam numa camada de contorno separada por cima da camada de hexágono, e essa camada de cima acabava bloqueando o hover. O mesmo problema afetava a interatividade como um todo, porque o clique ia para o contorno em vez de ir para o hexágono, e nada acontecia nos outros gráficos. Resolvemos movendo toda a interação (clique, seleção e tooltip) para a própria camada de hexágono, deixando o contorno só como referência visual, sem capturar nenhum evento.
-
-Teve também um bug de seleção que demorou para encontrar: quando a seleção de vários bairros vinha de fora do mapa, por exemplo ao clicar numa fatia do donut, só o primeiro bairro da lista ficava destacado. Empurrar uma seleção com vários valores de uma vez só funciona no Vega-Lite com uma tupla por valor dentro do armazenamento interno da seleção, não com uma única tupla contendo um array com vários valores de uma vez.
-
-Outro bug parecido apareceu no mapa do índice agregado com a camada de renda ligada: a renda ficava praticamente invisível, porque o Vega-Lite funde a escala de cor entre camadas quando as duas são discretas, e a camada de renda acabava herdando a paleta de cor do hexágono. Resolvemos adicionando `resolve` com escala de cor independente para as duas camadas.
-
-O heatmap de renda por regra também enganava no começo, porque ficava quase todo da mesma cor. Os limiares de cor estavam sendo calculados em cima da distribuição completa dos 120 bairros, só que o heatmap colore apenas 4 células agregadas (as médias por faixa de renda), que acabavam caindo quase todas na mesma faixa de cor. A correção foi calcular o domínio da escala a partir dos próprios valores agregados, e não da base inteira.
-
-Por fim, revisamos as cores pensando em acessibilidade. A primeira versão do índice agregado usava uma escala que ia de vermelho a amarelo e depois verde, que é justamente uma combinação ruim para quem tem o tipo mais comum de daltonismo. Trocamos por uma escala sequencial de um hue só, do mais claro ao mais escuro, mais robusta nesse sentido.
+Dificuldades enfrentadas e lições aprendidas
+- Camadas e zoom do mapa: A ordem de desenho prejudicava a sobreposição da renda, e bind: "scales" não funcionava bem com o geoshape. Aplicamos o zoom ao SVG renderizado via CSS, o que também esclareceu a diferença entre a especificação e o elemento exibido.
+- Tooltip e cliques: O contorno capturava os eventos antes dos hexágonos. Movemos tooltip, clique e seleção para os hexágonos e deixamos o contorno apenas como referência visual.
+- Seleção de vários bairros: Seleções vindas de outros gráficos destacavam só o primeiro bairro. Corrigimos o armazenamento da seleção para usar uma tupla por valor.
+- Cor da camada de renda: A fusão das escalas entre camadas tornava a renda quase invisível. Definimos escalas de cor independentes com resolve.
+- Heatmap de renda: As cores pouco variavam porque o domínio vinha dos 120 bairros, enquanto o gráfico mostrava quatro médias. Passamos a calculá-lo a partir dessas médias.
+- Acessibilidade: Substituímos a escala vermelho–amarelo–verde do índice por uma escala sequencial de um único matiz.
 
 ## Apresentação e entregáveis
 
